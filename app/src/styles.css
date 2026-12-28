@@ -617,7 +617,7 @@ body.compact .wide-only { display: none !important; }
   #request .dlg-body > :nth-child(1) { grid-area: 1 / 1; }
   #request .dlg-body > :nth-child(2) { grid-area: 2 / 1 / 4 / 2; }
   #request fieldset { grid-area: 1 / 2 / 3 / 3; }
-  #request .dlg-body > .check { grid-area: 3 / 2; }
+  #request .dlg-body > .keep { grid-area: 3 / 2; }
   #request .buttons { grid-area: 4 / 1 / 5 / 3; }
 }
 

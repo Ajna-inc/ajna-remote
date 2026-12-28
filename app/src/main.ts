@@ -39,6 +39,8 @@ export interface Status {
   recent: Peer[];
   access: Access;
   trusted: string[];
+  /** Those of them let in without asking. */
+  unasked: string[];
   only_trusted: boolean;
   two_factor: boolean;
   min_password_len: number;
@@ -133,7 +135,7 @@ async function refresh() {
   input("accepting").checked = s.accepting;
   input("accepting").disabled = !!s.settings_error;
   settingsProblem(s);
-  $("nav-password-state").textContent = s.unattended ? "On" : "Off";
+  $("nav-password-state").textContent = s.unattended || s.unasked.length ? "On" : "Off";
   const state = !s.online ? "wait" : s.accepting ? "ready" : "off";
   showNet(
     state,
@@ -748,7 +750,8 @@ function openRequest(id: number, who: Who) {
   const number = who.number ? grouped(who.number) : "";
   $("request-title").textContent = `${who.name || number || `Computer ${shortCode(from)}`} wants to connect`;
   const detail = who.name && number ? number : "";
-  input("req-trust").checked = false;
+  input("req-trust").checked = input("req-unasked").checked = false;
+  input("req-trust").disabled = false;
   requestTrusted = status?.trusted.includes(from) ?? false;
   $("req-trust").parentElement!.hidden = requestTrusted;
   $("request-code").hidden = requestTrusted;
@@ -799,11 +802,12 @@ async function answer(allow: boolean) {
   const id = requestId;
   if (id === null) return;
   const access = allow ? chosen("req") : null;
-  const trust = allow && input("req-trust").checked ? requestFrom : null;
+  const unasked = allow && input("req-unasked").checked;
+  const trust = allow && (unasked || input("req-trust").checked) ? requestFrom : null;
   const name = requestName;
   const code = input("request-typed").value;
   try {
-    await invoke("answer_request", { id, access, trust, code });
+    await invoke("answer_request", { id, access, trust, unasked, code });
     if (trust) nameTrusted(trust, name);
     if (requestId === id) closeRequest();
   } catch (error) {
@@ -958,6 +962,12 @@ window.addEventListener("DOMContentLoaded", () => {
   });
   $("allow").onclick = () => answer(true);
   input("request-typed").oninput = syncAllow;
+  // Only a trusted computer is let in without asking.
+  input("req-unasked").onchange = () => {
+    const on = input("req-unasked").checked;
+    if (on) input("req-trust").checked = true;
+    input("req-trust").disabled = on;
+  };
   input("request-typed").onkeydown = (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();

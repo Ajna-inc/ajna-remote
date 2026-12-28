@@ -91,6 +91,10 @@ pub struct Config {
     /// Addresses of computers the person has marked as trusted.
     #[serde(default)]
     pub trusted: Vec<String>,
+    /// Which of the trusted computers come in without anybody being asked and
+    /// without a password. Read it with [`Config::lets_in_alone`].
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub unasked: BTreeSet<String>,
     /// Refuse everyone else, with or without the password.
     #[serde(default)]
     pub only_trusted: bool,
@@ -164,6 +168,7 @@ impl Default for Config {
             accepting: true,
             access: Default::default(),
             trusted: Vec::new(),
+            unasked: Default::default(),
             only_trusted: false,
             accepted: Vec::new(),
             hide_online: false,
@@ -203,6 +208,21 @@ impl Config {
             .len()
             .saturating_sub(crate::directory::MAX_PRESENCE);
         self.accepted.drain(..extra);
+    }
+
+    /// Whether this computer comes in with nobody asked. The address is both of
+    /// its keys, so it has to have proved both.
+    pub fn lets_in_alone(&self, address: &str) -> bool {
+        self.unasked.contains(address) && self.trusted.iter().any(|t| t == address)
+    }
+
+    /// Take back everything given to this computer. Trusting it again later
+    /// starts afresh.
+    pub fn distrust(&mut self, address: &str) {
+        self.trusted.retain(|t| t != address);
+        self.unasked.remove(address);
+        self.accepted.retain(|t| t != address);
+        self.permissions.remove(address);
     }
 
     /// The tags of the computers that may see that this one is online: the
@@ -662,6 +682,23 @@ mod tests {
         assert_eq!(after.permissions().mode() & 0o777, 0o600);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no leftovers");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_a_trusted_computer_comes_in_alone_and_distrust_takes_it_back() {
+        let mut cfg = Config::default();
+        cfg.unasked.insert("a".into());
+        assert!(!cfg.lets_in_alone("a"), "not trusted");
+        cfg.trusted.push("a".into());
+        cfg.trusted.push("b".into());
+        assert!(cfg.lets_in_alone("a"));
+        assert!(!cfg.lets_in_alone("b"));
+        cfg.distrust("a");
+        cfg.trusted.push("a".into());
+        assert!(!cfg.lets_in_alone("a"), "trusted again, it is asked about");
+        // Settings written before this existed let nobody in alone.
+        let old: Config = serde_json::from_str(r#"{"trusted":["a"]}"#).unwrap();
+        assert!(!old.lets_in_alone("a"));
     }
 
     #[test]

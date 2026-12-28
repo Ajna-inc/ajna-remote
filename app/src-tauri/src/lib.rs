@@ -49,7 +49,7 @@ use config::Store;
 use desktop::{Desktop, Real, Simulated};
 #[cfg(desktop)]
 use host::Handler;
-use host::{Host, HostEvents, Who};
+use host::{Host, HostEvents, Keep, Who};
 use identity::Identity;
 use protocol::{Access, Control};
 
@@ -531,6 +531,8 @@ struct Status {
     recent: Vec<config::SavedPeerView>,
     access: Access,
     trusted: Vec<String>,
+    /// Those of them let in without asking.
+    unasked: Vec<String>,
     only_trusted: bool,
     two_factor: bool,
     min_password_len: usize,
@@ -578,6 +580,12 @@ async fn status(app: AppHandle, state: State<'_, AppState>) -> Result<Status, St
         recent: cfg.saved_peers.iter().rev().map(Into::into).collect(),
         access: cfg.access,
         trusted: cfg.trusted.clone(),
+        unasked: cfg
+            .trusted
+            .iter()
+            .filter(|t| cfg.lets_in_alone(t))
+            .cloned()
+            .collect(),
         only_trusted: cfg.only_trusted,
         two_factor: cfg.two_factor.is_some(),
         min_password_len: config::MIN_PASSWORD_LEN,
@@ -1032,7 +1040,8 @@ fn send_input(state: State<'_, AppState>, event: Control) -> Result<(), String> 
 }
 
 /// `access` is `None` to decline. Passing `trust` marks the computer asking as
-/// trusted, only if the request is still open. `code` is what was typed.
+/// trusted, and `unasked` also lets it in without asking from now on, only if
+/// the request is still open. `code` is what was typed.
 #[tauri::command]
 async fn answer_request(
     app: AppHandle,
@@ -1040,14 +1049,18 @@ async fn answer_request(
     id: u64,
     access: Option<Access>,
     trust: Option<String>,
+    unasked: bool,
     code: Option<String>,
 ) -> Result<(), String> {
-    node(&app, &state).await?.host.decide(
-        id,
-        access,
-        trust.is_some(),
-        code.as_deref().unwrap_or_default(),
-    )
+    let keep = match (unasked, trust) {
+        (true, _) => Keep::Unasked,
+        (false, Some(_)) => Keep::Trusted,
+        (false, None) => Keep::Nothing,
+    };
+    node(&app, &state)
+        .await?
+        .host
+        .decide(id, access, keep, code.as_deref().unwrap_or_default())
 }
 
 /// Who has connected to this computer, newest first.
@@ -1092,6 +1105,17 @@ async fn set_remembered_access(
         .await?
         .host
         .set_remembered(&address, access)
+}
+
+/// Let a trusted computer in without asking from now on, or ask again.
+#[tauri::command]
+async fn set_unasked(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    address: String,
+    on: bool,
+) -> Result<(), String> {
+    node(&app, &state).await?.host.set_unasked(&address, on)
 }
 
 /// Chat from the computer being viewed.
@@ -1256,9 +1280,9 @@ async fn delete_remote(state: State<'_, AppState>, path: String) -> Result<(), S
 fn set_trust(app: AppHandle, only_trusted: bool, forget: Vec<String>) -> Result<(), String> {
     store(&app)?.update(|c| {
         c.only_trusted = only_trusted;
-        c.trusted.retain(|t| !forget.contains(t));
-        c.accepted.retain(|t| !forget.contains(t));
-        c.permissions.retain(|t, _| !forget.contains(t));
+        for address in &forget {
+            c.distrust(address);
+        }
     })
 }
 
@@ -1605,7 +1629,8 @@ pub fn run() {
             clear_history,
             block_computer,
             unblock_computer,
-            set_remembered_access
+            set_remembered_access,
+            set_unasked
         ])
         .on_window_event(|window, event| {
             // Closing the window leaves this computer reachable.

@@ -14,8 +14,14 @@ export interface Visit {
   started: number;
   ended: number | null;
   allowed: Access;
-  how: "accepted" | "password";
+  how: "accepted" | "password" | "unasked";
 }
+
+const HOW = {
+  accepted: "Allowed by you",
+  password: "Signed in with the password",
+  unasked: "Trusted, let in without asking",
+};
 
 let current: () => Status | null;
 let reload: () => Promise<void>;
@@ -130,7 +136,7 @@ function renderHistory() {
         el(
           "span",
           "small muted",
-          `${v.how === "password" ? "Signed in with the password" : "Allowed by you"} · ${could ? `could use ${could}` : "could only watch"}`,
+          `${HOW[v.how]} · ${could ? `could use ${could}` : "could only watch"}`,
         ),
       );
       const item = el("li", "line");

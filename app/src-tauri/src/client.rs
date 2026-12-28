@@ -147,6 +147,9 @@ pub async fn connect(
             // A session that used a typed password has proved it.
             password: match typed {
                 Some(typed) => to.remember.then_some(typed),
+                // Let in by itself where the password was no longer taken:
+                // offering the old one again would only be refused.
+                None if to.ask && !session.asked => None,
                 None => old.and_then(|p| p.password),
             },
         });
