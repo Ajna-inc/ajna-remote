@@ -1,0 +1,21 @@
+# Build output
+target/
+node_modules/
+dist/
+gen/schemas/
+# Generated mobile projects (`tauri android init`, `tauri ios init`)
+app/src-tauri/gen/
+
+# Local runs of scripts/sim.sh
+.sim/
+
+# Keys and secrets
+.env*
+*.key
+*.p8
+*.p12
+*.pem
+*.jks
+*.keystore
+
+.DS_Store
