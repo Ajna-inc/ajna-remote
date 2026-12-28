@@ -12,8 +12,9 @@ you can run that server yourself.
 
 - **Connect with a number.** Read out ten digits, and the person at the other end
   says yes.
-- **Reach your own computer.** Set a password, add an authenticator code if you
-  like, and let it start when you log in.
+- **Reach your own computer.** Let a computer you trust connect with nothing to
+  type and nobody to click. Or set a password, and add an authenticator code if
+  you like. It can start when you log in.
 - **Get things done.** Control the mouse and keyboard, share the clipboard, move
   files, chat, switch screens and record.
 - **Stay in charge.** See who is online, who has connected, and block anyone.
@@ -37,6 +38,22 @@ In one window, type the 10-digit number shown in the other and press Connect.
 A 6-digit code appears there: type it into the request in the other window, then
 Allow. The first time, a second code then appears in that window: type it into
 the first.
+
+## Unattended access
+
+On the computer you want to reach, under Settings, Security:
+
+1. Switch on **Start when I log in**.
+2. Connect to it once from your other computer. In the request, type the code
+   and tick **Let it connect any time without asking me**. For a computer you
+   already trust, switch on **Connect without asking** beside it instead.
+
+From then on, clicking that computer in your list opens its screen. To get in
+from a computer that was never trusted, use **Password access**.
+
+The app runs in your login session. It cannot be reached while the computer
+sleeps, or after a restart until somebody logs in, and on Windows it does not
+show the lock screen or administrator prompts.
 
 ## Build
 

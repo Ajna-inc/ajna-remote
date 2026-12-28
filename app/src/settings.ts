@@ -82,7 +82,7 @@ async function apply(run: () => Promise<unknown>, done = "Saved.") {
 
 let shownTrusted = "";
 function showTrusted(s: Status) {
-  const key = JSON.stringify([s.trusted, s.remembered, s.access, s.trusted.map(trustedName)]);
+  const key = JSON.stringify([s.trusted, s.unasked, s.remembered, s.access, s.trusted.map(trustedName)]);
   if (key === shownTrusted) return;
   shownTrusted = key;
   $("trusted-empty").hidden = s.trusted.length > 0;
@@ -107,11 +107,44 @@ function showTrusted(s: Status) {
       };
       const top = el("div", "row");
       top.append(who, remove);
-      item.append(top, rememberedFor(s, address, called));
+      item.append(top, unaskedFor(s, address, called), rememberedFor(s, address, called));
       return item;
     }),
   );
 }
+
+/** Whether one trusted computer comes in with nobody here. */
+function unaskedFor(s: Status, address: string, called: string) {
+  const row = el("label", "row");
+  const text = el("span", "grow");
+  text.append(
+    el("span", "", "Connect without asking"),
+    el("span", "small muted", "No click, password or code. Anyone using that computer can get in."),
+  );
+  const box = el("input");
+  box.type = "checkbox";
+  box.setAttribute("role", "switch");
+  box.setAttribute("aria-label", `Let ${called} connect without asking`);
+  box.checked = s.unasked.includes(address);
+  box.dataset.focus = `${address} unasked`;
+  box.onchange = () => {
+    const on = box.checked;
+    void apply(async () => {
+      shownTrusted = ""; // what failed to save must not stay switched
+      await invoke("set_unasked", { address, on });
+    }, on ? unattendedSaved() : "Saved.");
+  };
+  row.append(text, box);
+  return row;
+}
+
+/** What is still missing for this computer to be reached after a restart. */
+const unattendedSaved = () => {
+  const s = current();
+  return s?.autostart_supported && !s.autostart
+    ? "Saved. Also switch on “Start when I log in”, or a restart makes this computer unreachable."
+    : "Saved.";
+};
 
 /** What one trusted computer is given: its own choice, or else the default. */
 function rememberedFor(s: Status, address: string, called: string) {
@@ -186,7 +219,7 @@ export function setupSettings(status: () => Status | null, refresh: () => Promis
       wantsUnattended = true;
       return tell("Set a password first.", true);
     }
-    void apply(() => invoke("set_unattended", { enabled: on, password: null }));
+    void apply(() => invoke("set_unattended", { enabled: on, password: null }), on ? unattendedSaved() : "Saved.");
   };
   $("change-password").onclick = () => passwordForm($("password-form").hidden);
   $("password-form").addEventListener("submit", async (e) => {
@@ -204,7 +237,7 @@ export function setupSettings(status: () => Status | null, refresh: () => Promis
     passwordForm(false);
     await reload();
     showSettings();
-    tell("Password saved.");
+    tell(enabled ? unattendedSaved().replace("Saved.", "Password saved.") : "Password saved.");
     $("change-password").focus();
   });
   for (const p of PERMISSIONS)

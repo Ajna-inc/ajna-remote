@@ -77,6 +77,9 @@ pub struct Session {
     /// Both sides proved they know the password. False when none was used and
     /// a person there accepted instead.
     pub proved: bool,
+    /// Somebody there was asked. False with a password, and when that computer
+    /// lets this one in by itself.
+    pub asked: bool,
     /// Messages from the other computer; take it to read them separately.
     pub messages: Option<Messages>,
     media: RecvStream,
@@ -267,6 +270,7 @@ pub async fn connect(
     // A password is only ever answered by proof that the other side knows it
     // too. Anything else it says is refused: it may not be who was meant.
     let mut proved = false;
+    let mut asked = false;
     let access = match exchange {
         Some(exchange) => {
             let binding = [
@@ -306,7 +310,10 @@ pub async fn connect(
         }
         None => loop {
             match protocol::read_msg(&mut recv).await.map_err(lost)? {
-                Control::Waiting => waiting(&codes.ask),
+                Control::Waiting => {
+                    asked = true;
+                    waiting(&codes.ask)
+                }
                 Control::Welcome { allowed, .. } => break allowed,
                 Control::Reject { reason } => return Err(reason),
                 _ => return Err(UNEXPECTED.into()),
@@ -346,6 +353,7 @@ pub async fn connect(
         input,
         access,
         proved,
+        asked,
         messages: Some(Messages(recv)),
         media,
     })

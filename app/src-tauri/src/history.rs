@@ -19,6 +19,8 @@ pub enum How {
     Accepted,
     /// With the password.
     Password,
+    /// A trusted computer that is let in without asking.
+    Unasked,
 }
 
 /// One session.

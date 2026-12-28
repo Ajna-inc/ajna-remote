@@ -44,6 +44,14 @@ We would welcome an independent review. None has been done yet.
   impostor gets one guess per attempt. That proof is not post-quantum: typing
   the computer code too (or pasting an invite) removes the reliance on it on a
   first connection. A computer only found on the network needs its code.
+- **Without asking:** you can let a trusted computer connect with no click, no
+  password and no authenticator code. It is off until you switch it on for that
+  computer, and only one whose 6-digit code was typed here can be trusted. What
+  lets it in is its identity: it must prove both its ML-DSA-65 and its Ed25519
+  key, as on every connection, and a computer with either key changed is
+  refused or asked about. So whoever can use that computer, or copy its keys,
+  can use this one. Take it back in Settings, under Trusted computers; removing
+  or blocking the computer does too. Each visit is in the history.
 - **Invite:** "Copy invite" gives the number and computer code in one line. Who
   pastes it has no code to read back.
 - Both sides of a password sign-in prove they know the password without sending it (SPAKE2).

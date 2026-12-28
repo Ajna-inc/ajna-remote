@@ -12,7 +12,7 @@ use std::time::Duration;
 use ajna_remote_lib::config::Store;
 use ajna_remote_lib::desktop::Simulated;
 use ajna_remote_lib::guard::Rect;
-use ajna_remote_lib::host::{Handler, Host, HostEvents, Who};
+use ajna_remote_lib::host::{Handler, Host, HostEvents, Keep, Who};
 use ajna_remote_lib::identity::{self, Address, Identity};
 use ajna_remote_lib::protocol::Access;
 use ajna_remote_lib::protocol::{Control, ALPN};
@@ -2098,7 +2098,8 @@ async fn accepted(
     let answer = async {
         loop {
             if let Seen::Request(id, code) = next(events).await {
-                host.host.decide(id, Some(access), trust, &code).unwrap();
+                let keep = if trust { Keep::Trusted } else { Keep::Nothing };
+                host.host.decide(id, Some(access), keep, &code).unwrap();
                 break;
             }
         }
@@ -2222,7 +2223,10 @@ async fn allow_and_trust_on_a_request_that_is_gone_trusts_nobody() {
             panic!("expected a request");
         };
         host.host.end_sessions();
-        assert!(host.host.decide(id, Some(EVERYTHING), true, &code).is_err());
+        assert!(host
+            .host
+            .decide(id, Some(EVERYTHING), Keep::Trusted, &code)
+            .is_err());
     };
     assert!(tokio::join!(attempt, answer).0.is_err());
     let kept = host.store.load();
@@ -2259,6 +2263,128 @@ async fn a_saved_password_does_not_stop_asking_once_passwords_are_off() {
     asked.await.unwrap();
     let kept = guest.store.load().saved_peers[0].password.clone();
     assert_eq!(kept.as_deref(), Some("correct horse"));
+}
+
+/// Everything that happened so far; none of it may be a question.
+fn nobody_asked(events: &mut mpsc::UnboundedReceiver<Seen>) {
+    while let Ok(seen) = events.try_recv() {
+        assert!(!matches!(seen, Seen::Request(..)), "somebody was asked");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trusted_computer_can_be_let_in_with_nobody_there() {
+    let server = Server::start();
+    let url = server.url.clone();
+    let (host, guest) = (computer(&url).await, computer(&url).await);
+    let mut events = host.events();
+    let address = guest.address().to_string();
+    assert!(host.host.set_unasked(&address, true).is_err(), "a stranger");
+
+    // Ticked in the request. It counts only with the right code.
+    let attempt = connect(&guest, &url, host.address(), None);
+    let answer = async {
+        let Seen::Request(id, code) = next(&mut events).await else {
+            panic!("expected a request");
+        };
+        let decide = |typed: &str| host.host.decide(id, Some(FILES_TOO), Keep::Unasked, typed);
+        assert!(decide(&not(&code)).is_err());
+        assert!(!host.store.load().lets_in_alone(&address));
+        decide(&code).unwrap();
+    };
+    let session = tokio::join!(attempt, answer).0.expect("accepted");
+    assert!(session.asked);
+    leave(session, &mut events).await;
+
+    // Now it comes in by itself, with what it was given, and is recorded.
+    let mut session = connect(&guest, &url, host.address(), None).await.unwrap();
+    assert!(!session.asked && !session.proved);
+    assert_eq!(session.access, FILES_TOO);
+    session.next_frame().await.expect("a picture");
+    leave(session, &mut events).await;
+    nobody_asked(&mut events);
+    let how = host_history(&host)[0].how;
+    assert_eq!(how, ajna_remote_lib::history::How::Unasked);
+
+    // Another computer is still asked about.
+    let other = computer(&url).await;
+    let attempt = connect(&other, &url, host.address(), None);
+    let decline = async {
+        let Seen::Request(id, code) = next(&mut events).await else {
+            panic!("a stranger is asked about");
+        };
+        host.host.answer(id, false, &code);
+    };
+    assert!(tokio::join!(attempt, decline).0.is_err());
+
+    // Taken back, it is asked about again.
+    host.host.set_unasked(&address, false).unwrap();
+    while events.try_recv().is_ok() {}
+    let answered = respond(&host, events, true);
+    let session = connect(&guest, &url, host.address(), None).await.unwrap();
+    assert!(session.asked);
+    let mut events = answered.await.unwrap();
+    leave(session, &mut events).await;
+
+    // Connections switched off, or the computer blocked, come first.
+    host.host.set_unasked(&address, true).unwrap();
+    host.store.update(|c| c.accepting = false).unwrap();
+    let said = refusal(connect(&guest, &url, host.address(), None).await).await;
+    assert!(said.contains("not accepting"), "{said}");
+    host.store.update(|c| c.accepting = true).unwrap();
+    host.host.block(&address).unwrap();
+    assert!(connect(&guest, &url, host.address(), None).await.is_err());
+    host.host.unblock(&address).unwrap();
+    assert!(!host.store.load().lets_in_alone(&address));
+    nobody_asked(&mut events);
+}
+
+fn host_history(host: &Computer) -> Vec<ajna_remote_lib::history::Visit> {
+    ajna_remote_lib::history::History::new(host.store.dir())
+        .list()
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_saved_password_does_not_get_in_the_way_of_coming_in_alone() {
+    let server = Server::start();
+    let url = server.url.clone();
+    let (host, guest) = (computer(&url).await, computer(&url).await);
+    host.allow_password("correct horse");
+    let number = host.number(&url).await;
+    let mut events = host.events();
+    let session = guest
+        .first(&url, &number, Some("correct horse"), true, &host)
+        .await
+        .unwrap();
+    leave(session, &mut events).await;
+    let address = guest.address().to_string();
+    let secret = ajna_remote_lib::totp::new_secret();
+    host.store
+        .update(|c| {
+            c.trusted.push(address.clone());
+            c.two_factor = Some(secret);
+        })
+        .unwrap();
+    let said = refusal(guest.dial(&url, &number, None, false).await).await;
+    assert!(said.contains("authenticator"), "{said}");
+
+    // The saved password goes along, and no code is wanted with it.
+    host.host.set_unasked(&address, true).unwrap();
+    let session = guest.dial(&url, &number, None, false).await.unwrap();
+    leave(session, &mut events).await;
+
+    // Passwords off: once the person goes on without one, it is not offered
+    // again, so the time after needs nothing.
+    host.store.set_unattended(false, None).unwrap();
+    assert!(guest.dial(&url, &number, None, false).await.is_err());
+    let session = guest.ask(&url, &number).await.unwrap();
+    assert!(!session.asked);
+    leave(session, &mut events).await;
+    assert_eq!(guest.store.load().saved_peers[0].password, None);
+    let session = guest.dial(&url, &number, None, false).await.unwrap();
+    leave(session, &mut events).await;
+    nobody_asked(&mut events);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -2527,7 +2653,7 @@ async fn nobody_is_let_in_without_the_code_typed_correctly() {
     let mut events = host.events();
 
     let session = asked(&url, &host, &guest, &mut events, |host, id, code| {
-        let allow = |typed: &str| host.decide(id, Some(EVERYTHING), true, typed);
+        let allow = |typed: &str| host.decide(id, Some(EVERYTHING), Keep::Trusted, typed);
         for typed in ["", "123", &not(code)] {
             assert!(allow(typed).is_err(), "{typed:?}");
         }
@@ -2540,7 +2666,7 @@ async fn nobody_is_let_in_without_the_code_typed_correctly() {
 
     // Now trusted: no code to type.
     let session = asked(&url, &host, &guest, &mut events, |host, id, _| {
-        host.decide(id, Some(EVERYTHING), false, "")
+        host.decide(id, Some(EVERYTHING), Keep::Nothing, "")
             .expect("trusted");
     })
     .await
@@ -2556,9 +2682,11 @@ async fn a_few_wrong_codes_decline_the_request() {
     let mut events = host.events();
     let attempt = asked(&url, &host, &guest, &mut events, |host, id, code| {
         for _ in 0..3 {
-            assert!(host.decide(id, Some(EVERYTHING), true, &not(code)).is_err());
+            assert!(host
+                .decide(id, Some(EVERYTHING), Keep::Trusted, &not(code))
+                .is_err());
         }
-        let late = host.decide(id, Some(EVERYTHING), true, code);
+        let late = host.decide(id, Some(EVERYTHING), Keep::Trusted, code);
         assert!(late.is_err(), "the right code came too late");
     });
     let said = refusal(attempt.await).await;

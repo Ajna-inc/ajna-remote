@@ -55,9 +55,9 @@
               <p class="small muted">Computer code<br /><code id="computer-code-mine">…</code></p>
               <p class="small muted">An invite is your number and this code in one line. Send it to someone and they skip a step.</p>
               <label class="check"><input type="checkbox" id="accepting" role="switch" /> Allow connections</label>
-              <p class="small muted">You are asked before anyone gets in. With password access on, the password is enough.</p>
+              <p class="small muted">You are asked before anyone gets in, unless you set up unattended access.</p>
             </section>
-            <button type="button" id="nav-password" class="nav host-only" data-icon="lock"><span>Password access</span><span id="nav-password-state" class="nav-note">Off</span></button>
+            <button type="button" id="nav-password" class="nav host-only" data-icon="lock"><span>Unattended access</span><span id="nav-password-state" class="nav-note">Off</span></button>
             <button type="button" id="nav-history" class="nav host-only" data-icon="clock"><span>History</span></button>
             <span class="grow"></span>
             <button type="button" id="open-settings" class="nav" data-icon="gear"><span>Settings</span></button>
@@ -153,8 +153,13 @@
 
             <div class="sec host-only" data-section="security">
               <h2 tabindex="-1">Security</h2>
-              <h3>Connecting without being asked</h3>
+              <h3>Unattended access</h3>
+              <p class="small muted note">Reach this computer with nobody at it: with a password from any computer, or with nothing at all from a trusted one you choose below.</p>
               <div class="box">
+                <label class="line" id="autostart-row" hidden>
+                  <span class="grow"><span>Start when I log in</span><span class="small muted">Waits quietly in the menu bar or tray. Needed to reach this computer after a restart, once you are logged in.</span></span>
+                  <input type="checkbox" id="autostart" role="switch" />
+                </label>
                 <label class="line">
                   <span class="grow"><span>Password access</span><span class="small muted">People with the password connect without asking</span></span>
                   <input type="checkbox" id="unattended" role="switch" />
@@ -186,7 +191,7 @@
               <div class="box">
                 <label class="line"><span class="grow">Only trusted computers may connect</span><input type="checkbox" id="only-trusted" role="switch" /></label>
                 <ul id="trusted"></ul>
-                <p id="trusted-empty" class="line small muted">No trusted computers yet. Tick “Add to my trusted computers” when you allow one.</p>
+                <p id="trusted-empty" class="line small muted">No trusted computers yet. Tick “Add to my trusted computers” when you allow one. You can then let it connect without asking.</p>
               </div>
               <h3>Blocked computers</h3>
               <div class="box">
@@ -219,10 +224,6 @@
                 <label class="line host-only">
                   <span class="grow"><span>Show when this computer is online</span><span class="small muted">Only to computers you have let in. They see it in their list.</span></span>
                   <input type="checkbox" id="show-online" role="switch" />
-                </label>
-                <label class="line" id="autostart-row" hidden>
-                  <span class="grow"><span>Start when I log in</span><span class="small muted">Waits quietly in the menu bar or tray. To connect with nobody here, also switch on Password access.</span></span>
-                  <input type="checkbox" id="autostart" role="switch" />
                 </label>
               </div>
             </div>
@@ -439,7 +440,10 @@
           <label class="perm" data-icon="clip"><span class="grow">Copy to and from your clipboard</span><input type="checkbox" id="req-clipboard" role="switch" /></label>
           <label class="perm" data-icon="folder"><span class="grow">Open, add, rename and delete files</span><input type="checkbox" id="req-files" role="switch" /></label>
         </fieldset>
-        <label class="check"><input type="checkbox" id="req-trust" /> Add to my trusted computers</label>
+        <div class="keep">
+          <label class="check"><input type="checkbox" id="req-trust" /> Add to my trusted computers</label>
+          <label class="check"><input type="checkbox" id="req-unasked" /> Let it connect any time without asking me, with no password</label>
+        </div>
         <div class="row buttons">
           <button type="button" id="decline" class="btn" autofocus>Decline</button>
           <button type="button" id="allow" class="btn primary">Allow</button>

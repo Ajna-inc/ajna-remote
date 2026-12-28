@@ -80,6 +80,16 @@ pub struct Who {
     pub remembered: Option<Access>,
 }
 
+/// What to keep about a computer when it is allowed in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keep {
+    Nothing,
+    /// Trust it: next time it needs no check code, but is still asked about.
+    Trusted,
+    /// Trust it, and from now on let it in with nobody asked.
+    Unasked,
+}
+
 /// What the host tells its user interface.
 pub trait HostEvents: Send + Sync + 'static {
     /// `code` is what the other screen shows. Do not display it here: the person
@@ -357,6 +367,22 @@ impl Host {
         Ok(())
     }
 
+    /// Let a trusted computer in without asking from now on, or ask again.
+    /// Only for one already trusted: that is where its check code was typed.
+    pub fn set_unasked(&self, address: &str, on: bool) -> Result<(), String> {
+        let trusted = |a: &String| a == address;
+        if on && !self.store.try_load()?.trusted.iter().any(trusted) {
+            return Err("Only trusted computers can connect without asking.".into());
+        }
+        self.store.update(|c| {
+            if on {
+                c.unasked.insert(address.to_string());
+            } else {
+                c.unasked.remove(address);
+            }
+        })
+    }
+
     fn history(&self) -> History {
         History::new(self.store.dir())
     }
@@ -377,10 +403,10 @@ impl Host {
         changed.or(kept)
     }
 
-    /// What signing in with the password gets: the default, or what a trusted
+    /// What coming in with nobody asked gets: the default, or what a trusted
     /// computer was last given, never more than was left to it during a
     /// session since the app started.
-    fn password_access(&self, cfg: &Config, viewer: &str) -> Access {
+    fn unattended_access(&self, cfg: &Config, viewer: &str) -> Access {
         let mut access = cfg
             .trusted
             .iter()
@@ -424,9 +450,7 @@ impl Host {
                 name,
                 since: history::now(),
             });
-            c.trusted.retain(|t| t != address);
-            c.accepted.retain(|t| t != address);
-            c.permissions.remove(address);
+            c.distrust(address);
         })?;
         if let Ok(holder) = self.holder.lock() {
             if let Some((who, cancel)) = holder.as_ref() {
@@ -500,23 +524,23 @@ impl Host {
             .ok()
             .and_then(|a| a.get(&id).map(|q| q.preselected));
         let access = allow.then(|| preselected.unwrap_or_else(|| self.store.load().access));
-        self.decide(id, access, false, code).is_ok()
+        self.decide(id, access, Keep::Nothing, code).is_ok()
     }
 
     /// Answer a pending request with these permissions.
     pub fn allow(&self, id: u64, access: Access, code: &str) -> bool {
-        self.decide(id, Some(access), false, code).is_ok()
+        self.decide(id, Some(access), Keep::Nothing, code).is_ok()
     }
 
-    /// Answer a pending request: `access` is `None` to decline, and `trust`
-    /// also marks the computer asking as trusted. To accept a computer that is
+    /// Answer a pending request: `access` is `None` to decline, and `keep`
+    /// is what to remember about the computer asking. To accept a computer that is
     /// not already trusted, `typed` must be the check code it shows. Nothing is
     /// kept unless the request was still open.
     pub fn decide(
         &self,
         id: u64,
         access: Option<Access>,
-        trust: bool,
+        keep: Keep,
         typed: &str,
     ) -> Result<(), String> {
         let expired = || "That request has expired.".to_string();
@@ -556,10 +580,13 @@ impl Host {
         if let Ok(mut changed) = self.changed.lock() {
             changed.remove(&viewer);
         }
-        if trust || self.store.load().trusted.contains(&viewer) {
+        if keep != Keep::Nothing || self.store.load().trusted.contains(&viewer) {
             self.store.update(|c| {
                 if !c.trusted.contains(&viewer) {
                     c.trusted.push(viewer.clone());
+                }
+                if keep == Keep::Unasked {
+                    c.unasked.insert(viewer.clone());
                 }
                 c.permissions.insert(viewer, access);
             })?;
@@ -767,7 +794,14 @@ impl Host {
         let paused =
             pake.is_some() && unknown && self.gate.password_paused(Instant::now()).is_some();
         let pake = pake.filter(|_| !paused);
-        let with_password = pake.is_some();
+        // The person here has said this one needs neither them nor a password.
+        // Its identity is proved above, with both of its keys.
+        let alone = cfg.lets_in_alone(&name);
+        let how = match (&pake, alone) {
+            (Some(_), _) => How::Password,
+            (None, true) => How::Unasked,
+            (None, false) => How::Accepted,
+        };
         let mut gave_up = false;
         let who = self.who(&viewer, number).await;
         if self.busy.load(Ordering::SeqCst) != 0 && !self.held_by(&name) {
@@ -781,7 +815,8 @@ impl Host {
                 Some(stored) => {
                     let ends = [viewer.bytes(), ourselves.bytes()];
                     let binding = [&viewer_binding[..], &host_binding, &ends[0], &ends[1]].concat();
-                    let second = cfg.two_factor.as_deref();
+                    // One that needs no password needs no code beside it.
+                    let second = cfg.two_factor.as_deref().filter(|_| !alone);
                     let checked = self
                         .check_password(
                             send,
@@ -801,10 +836,11 @@ impl Host {
                     if checked.is_err() {
                         self.gate.record_wrong_password(Instant::now());
                     }
-                    checked.map(|proof| (proof, self.password_access(&cfg, &name)))
+                    checked.map(|proof| (proof, self.unattended_access(&cfg, &name)))
                 }
                 None => Err(PASSWORD_OFF),
             },
+            None if alone => Ok((None, self.unattended_access(&cfg, &name))),
             None => {
                 slot = Some(self.claim_slot(&name, cancel).await.ok_or(BUSY)?);
                 // The person is being asked; this one no longer makes way.
@@ -834,21 +870,17 @@ impl Host {
                     Some(slot) => slot,
                     None => self.claim_slot(&name, cancel).await.ok_or(BUSY)?,
                 };
-                if with_password {
+                if how == How::Password {
                     if let Ok(mut known) = self.known.lock() {
                         known.insert(name);
                     }
                 }
                 Ok(Admitted {
                     who,
-                    read_back: (check_back && !with_password).then_some(codes.back),
+                    read_back: (check_back && how != How::Password).then_some(codes.back),
                     proof,
                     access,
-                    how: if with_password {
-                        How::Password
-                    } else {
-                        How::Accepted
-                    },
+                    how,
                     _slot: slot,
                 })
             }
@@ -1464,8 +1496,12 @@ impl ProtocolHandler for Handler {
         let admitted = admitted.and_then(|admitted| {
             let cfg = host.store.load();
             let blocked = admitted.who.from.parse().is_ok_and(|a| cfg.blocks(&a));
+            // Taken back meanwhile: this one is to be asked about after all.
+            let taken_back = admitted.how == How::Unasked && !cfg.lets_in_alone(&admitted.who.from);
             if blocked {
                 Err(BLOCKED.to_string())
+            } else if taken_back {
+                Err(NOT_ACCEPTED.to_string())
             } else if cancel.is_cancelled() || !cfg.accepting {
                 Err(withdrawn())
             } else {
