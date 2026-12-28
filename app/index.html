@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Ajna Remote</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <div id="home" data-view="computers">
+      <header class="addr">
+        <div class="brand"><img src="/src/assets/mark.svg" alt="" width="22" height="22" /><span>Ajna Remote</span></div>
+        <p id="net-top" class="net phone-only"><span class="dot"></span><span></span></p>
+        <form id="connect-form" class="dial" aria-label="Connect to a computer">
+          <span class="dial-icon" data-icon="search"></span>
+          <label class="sr" id="target-label" for="target">Connect to their number</label>
+          <input id="target" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Enter their number, or a saved name" />
+          <details id="password-box">
+            <summary class="btn quiet" data-icon="key" title="Use a password"><span class="dial-text">Password</span></summary>
+            <div class="password-row card">
+              <label for="password">Password</label>
+              <input id="password" type="password" autocomplete="off" />
+              <label for="computer-code">Their computer code (optional, a stronger check)</label>
+              <input id="computer-code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" placeholder="xxxx-xxxx-xxxx-xxxx-xxxx" />
+              <label for="code">Authenticator code, if they use one</label>
+              <input id="code" inputmode="numeric" maxlength="7" autocomplete="one-time-code" />
+              <label class="check"><input type="checkbox" id="remember" /> Remember on this computer</label>
+            </div>
+          </details>
+          <button type="button" id="connect-files" class="btn quiet" data-icon="folder" title="Connect for files"><span class="dial-text">Files</span></button>
+          <button type="button" id="cancel" class="btn" hidden>Cancel</button>
+          <button type="submit" id="connect" class="btn primary" data-icon="arrow"><span class="dial-text" id="connect-text">Connect</span></button>
+        </form>
+      </header>
+      <p id="message" class="message" role="status" aria-live="polite"></p>
+      <div id="waiting" class="waiting card" role="status" hidden>
+        <p class="strong">Read this code to the person there</p>
+        <code id="waiting-code" class="code"></code>
+        <p class="small muted">They type it to let you in.</p>
+      </div>
+      <div id="read-back" class="waiting card" role="status" hidden>
+        <p class="strong">Read this code back to the person connecting</p>
+        <code id="read-back-code" class="code"></code>
+        <p class="small muted">This is their first time with this computer. They type it to be sure it is you.</p>
+      </div>
+
+      <div class="home-body">
+        <div class="rail">
+          <div class="rail-home">
+            <section id="mine" class="mine host-only" aria-labelledby="mine-label">
+              <p class="small muted" id="mine-label">Your number</p>
+              <code id="address" class="number">…</code>
+              <p class="copy-row"><button type="button" id="copy" class="btn" data-icon="copy"><span id="copy-text">Copy</span></button> <button type="button" id="copy-invite" class="btn" data-icon="copy"><span id="copy-invite-text">Copy invite</span></button></p>
+              <p class="small muted">Computer code<br /><code id="computer-code-mine">…</code></p>
+              <p class="small muted">An invite is your number and this code in one line. Send it to someone and they skip a step.</p>
+              <label class="check"><input type="checkbox" id="accepting" role="switch" /> Allow connections</label>
+              <p class="small muted">You are asked before anyone gets in. With password access on, the password is enough.</p>
+            </section>
+            <button type="button" id="nav-password" class="nav host-only" data-icon="lock"><span>Password access</span><span id="nav-password-state" class="nav-note">Off</span></button>
+            <button type="button" id="nav-history" class="nav host-only" data-icon="clock"><span>History</span></button>
+            <span class="grow"></span>
+            <button type="button" id="open-settings" class="nav" data-icon="gear"><span>Settings</span></button>
+            <p id="net" class="net" role="status"><span class="dot"></span><span id="net-text">Starting…</span></p>
+          </div>
+          <div class="rail-settings">
+            <button type="button" id="close-settings" class="nav" data-icon="back"><span>Computers</span></button>
+            <hr />
+            <button type="button" class="nav host-only" data-section="security" data-icon="shield"><span>Security</span></button>
+            <button type="button" class="nav host-only" data-section="history" data-icon="clock"><span>History</span></button>
+            <button type="button" class="nav" data-section="general" data-icon="screen"><span>General</span></button>
+            <button type="button" class="nav" data-section="network" data-icon="server"><span>Network</span></button>
+          </div>
+        </div>
+
+        <main class="main">
+          <div id="viewing-you" class="banner" hidden>
+            <span class="av" data-icon="screen"></span>
+            <div class="grow who-views">
+              <p class="strong" id="viewer-title">Your screen is being viewed</p>
+              <p class="small muted">Connected <span id="viewer-time">00:00</span><span id="viewer-can" class="sr" role="status"></span></p>
+            </div>
+            <div class="row chips" id="viewer-access" role="group" aria-label="They may see your screen, and also">
+              <label class="chip" title="Use your mouse and keyboard, lock or restart"><input type="checkbox" id="live-control" aria-label="Use your mouse and keyboard, lock or restart" /><span data-icon="mouse">Control</span></label>
+              <label class="chip" title="Copy to and from your clipboard"><input type="checkbox" id="live-clipboard" aria-label="Copy to and from your clipboard" /><span data-icon="clip">Clipboard</span></label>
+              <label class="chip" title="Open, add, rename and delete files"><input type="checkbox" id="live-files" aria-label="Open, add, rename and delete files" /><span data-icon="folder">Files</span></label>
+            </div>
+            <span class="vr"></span>
+            <span class="row end-actions">
+              <button type="button" id="host-chat" class="btn" data-icon="chat">Chat</button>
+              <button type="button" id="block-viewer" class="btn" title="Disconnect and refuse from now on">Block…</button>
+              <button type="button" id="end-session" class="btn danger-fill">Disconnect</button>
+            </span>
+          </div>
+
+          <div id="settings-error" class="banner warn" role="alert" hidden>
+            <span class="grow"><span class="strong" id="settings-error-title"></span> <span id="settings-error-text"></span></span>
+            <button type="button" id="settings-retry" class="btn">Check again</button>
+          </div>
+
+          <div id="problem" class="banner warn" role="alert" hidden>
+            <span id="problem-text" class="grow"></span>
+            <button type="button" id="problem-settings" class="btn">Settings</button>
+            <button type="button" id="retry" class="btn">Retry</button>
+          </div>
+
+          <div id="permissions" class="banner warn" hidden>
+            <span id="permission-text" class="grow"></span>
+            <button type="button" id="grant-screen" class="btn">Allow Screen Recording…</button>
+            <button type="button" id="grant-input" class="btn">Allow Accessibility…</button>
+          </div>
+
+          <section id="computers" aria-labelledby="computers-title">
+            <div class="bar">
+              <h1 id="computers-title">Computers</h1>
+              <button type="button" id="find-nearby" class="btn quiet host-only" data-icon="server">Find nearby</button>
+              <span class="field filter" data-icon="search"><input id="filter" type="search" placeholder="Filter" aria-label="Filter computers" autocomplete="off" /></span>
+              <span class="view-toggle" role="group" aria-label="Layout">
+                <button type="button" id="view-grid" class="btn quiet icon-only" data-icon="grid" aria-label="Grid" title="Grid" aria-pressed="true"></button>
+                <button type="button" id="view-list" class="btn quiet icon-only" data-icon="list" aria-label="List" title="List" aria-pressed="false"></button>
+              </span>
+            </div>
+            <div id="nearby" role="region" aria-labelledby="nearby-title" hidden>
+              <div class="row">
+                <h2 class="sh grow" id="nearby-title">On this network</h2>
+                <button type="button" id="close-nearby" class="btn quiet icon-only" data-icon="x" aria-label="Close" title="Close"></button>
+              </div>
+              <p id="nearby-status" class="small muted" role="status"></p>
+              <div class="box"><ul id="nearby-list" aria-labelledby="nearby-title"></ul></div>
+            </div>
+            <p id="recent-empty" class="empty card">
+              <svg viewBox="0 0 200 76" aria-hidden="true">
+                <path d="M62 34c24 0 28 14 38 14s14-14 38-14" fill="none" stroke="#0b6a62" stroke-width="8" stroke-linecap="round"/>
+                <circle cx="100" cy="48" r="4" fill="#ffc63d"/>
+                <g fill="#0b6a62"><rect x="4" y="10" width="62" height="46" rx="10"/><rect x="134" y="10" width="62" height="46" rx="10"/><rect x="22" y="62" width="26" height="8" rx="4"/><rect x="152" y="62" width="26" height="8" rx="4"/></g>
+                <g fill="#fff5e2"><rect x="11" y="17" width="48" height="32" rx="5"/><rect x="141" y="17" width="48" height="32" rx="5"/></g>
+                <g fill="#ff6a45"><rect x="19" y="26" width="24" height="6" rx="3"/><rect x="149" y="26" width="24" height="6" rx="3"/></g>
+                <g fill="#ffc63d"><rect x="19" y="37" width="32" height="6" rx="3"/><rect x="149" y="37" width="32" height="6" rx="3"/></g>
+              </svg>
+              Computers you connect to are listed here. Star the ones you use often.</p>
+            <p id="filter-empty" class="empty card" role="status" hidden>No computer matches.</p>
+            <div id="recent" hidden>
+              <h2 class="sh" id="fav-title">Favourites</h2>
+              <ul class="tiles" id="favourites" aria-labelledby="fav-title"></ul>
+              <h2 class="sh" id="rest-title">Recent</h2>
+              <ul class="tiles" id="others" aria-labelledby="rest-title"></ul>
+            </div>
+          </section>
+
+          <section id="settings" aria-labelledby="settings-title" hidden>
+            <h1 id="settings-title">Settings</h1>
+            <p id="settings-message" class="message" role="status"></p>
+
+            <div class="sec host-only" data-section="security">
+              <h2 tabindex="-1">Security</h2>
+              <h3>Connecting without being asked</h3>
+              <div class="box">
+                <label class="line">
+                  <span class="grow"><span>Password access</span><span class="small muted">People with the password connect without asking</span></span>
+                  <input type="checkbox" id="unattended" role="switch" />
+                </label>
+                <div class="line">
+                  <span class="grow"><span>Password</span><span class="small muted" id="password-state"></span></span>
+                  <button type="button" id="change-password" class="btn" aria-expanded="false" aria-controls="password-form">Change</button>
+                </div>
+                <form id="password-form" class="line" hidden>
+                  <input id="new-password" type="password" autocomplete="new-password" aria-label="New password" />
+                  <button type="submit" class="btn primary">Save</button>
+                </form>
+                <label class="line">
+                  <span class="grow"><span>Authenticator code</span><span class="small muted">Also ask for a code from an authenticator app</span></span>
+                  <input type="checkbox" id="two-factor" role="switch" />
+                </label>
+                <div id="two-factor-box" class="line" hidden>
+                  <p id="two-factor-secret" class="grow secret"></p>
+                  <button type="button" id="two-factor-done" class="btn">I added it</button>
+                </div>
+              </div>
+              <h3>What people may do by default</h3>
+              <div class="box">
+                <label class="line"><span class="grow"><span>Mouse and keyboard</span><span class="small muted">Use mouse and keyboard, lock or restart</span></span><input type="checkbox" id="def-control" role="switch" /></label>
+                <label class="line"><span class="grow"><span>Clipboard</span><span class="small muted">Share the clipboard</span></span><input type="checkbox" id="def-clipboard" role="switch" /></label>
+                <label class="line"><span class="grow"><span>Files</span><span class="small muted">Open, add, rename and delete files</span></span><input type="checkbox" id="def-files" role="switch" /></label>
+              </div>
+              <h3>Trusted computers</h3>
+              <div class="box">
+                <label class="line"><span class="grow">Only trusted computers may connect</span><input type="checkbox" id="only-trusted" role="switch" /></label>
+                <ul id="trusted"></ul>
+                <p id="trusted-empty" class="line small muted">No trusted computers yet. Tick “Add to my trusted computers” when you allow one.</p>
+              </div>
+              <h3>Blocked computers</h3>
+              <div class="box">
+                <ul id="blocked"></ul>
+                <p id="blocked-empty" class="line small muted">Nobody is blocked. A blocked computer is refused without asking you.</p>
+              </div>
+            </div>
+
+            <div class="sec host-only" data-section="history">
+              <div class="row sec-head">
+                <h2 tabindex="-1" class="grow">History</h2>
+                <button type="button" id="clear-history" class="btn">Clear…</button>
+              </div>
+              <p id="history-error" class="message error" role="alert" hidden></p>
+              <div class="box">
+                <ul id="history" aria-label="Who has connected to this computer" hidden></ul>
+                <p id="history-empty" class="line small muted">Nobody has connected to this computer yet.</p>
+              </div>
+              <p class="small muted note">The last 200 sessions, newest first. Kept only on this computer.</p>
+            </div>
+
+            <div class="sec" data-section="general">
+              <h2 tabindex="-1">General</h2>
+              <div class="box">
+                <label class="line"><span class="grow"><span>Show a picture of each computer I connect to</span><span class="small muted">Kept only on this device</span></span><input type="checkbox" id="pictures" role="switch" /></label>
+                <label class="line host-only">
+                  <span class="grow"><span>Let computers on this network find this one</span><span class="small muted">They see its name and number. You are still asked before anyone gets in.</span></span>
+                  <input type="checkbox" id="discoverable" role="switch" />
+                </label>
+                <label class="line host-only">
+                  <span class="grow"><span>Show when this computer is online</span><span class="small muted">Only to computers you have let in. They see it in their list.</span></span>
+                  <input type="checkbox" id="show-online" role="switch" />
+                </label>
+                <label class="line" id="autostart-row" hidden>
+                  <span class="grow"><span>Start when I log in</span><span class="small muted">Waits quietly in the menu bar or tray. To connect with nobody here, also switch on Password access.</span></span>
+                  <input type="checkbox" id="autostart" role="switch" />
+                </label>
+              </div>
+            </div>
+
+            <div class="sec" data-section="network">
+              <h2 tabindex="-1">Network</h2>
+              <div class="box">
+                <form id="server-form" class="line stack">
+                  <label for="server">Server address</label>
+                  <span class="row">
+                    <input id="server" type="url" placeholder="https://connect.ajna.work" />
+                    <button type="submit" class="btn">Apply</button>
+                  </span>
+                  <span class="small muted">Must start with https:// (http:// only for a server on this computer). For a server of your own, add # and the key it prints when it starts. Without a server there are no short numbers, only long addresses. Changing it ends current sessions.</span>
+                </form>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <nav class="tabbar phone-only" aria-label="Main">
+        <button type="button" id="tab-computers" data-icon="screen" aria-current="page">Computers</button>
+        <button type="button" id="tab-settings" data-icon="gear">Settings</button>
+      </nav>
+    </div>
+
+    <div id="session" hidden>
+      <div class="identity">
+        <span class="dot"></span>
+        <div class="grow">
+          <p class="strong clip" id="peer-name"></p>
+          <p class="small muted clip"><span id="peer-number" class="wide-only"></span><span class="compact-only">Encrypted, direct · <span id="session-time-top">00:00</span></span></p>
+        </div>
+      </div>
+      <div id="tools" role="toolbar" aria-label="Session">
+        <button type="button" id="show-screen" class="tool wide-only" data-icon="screen" aria-pressed="true" title="Screen"><span>Screen</span></button>
+        <button type="button" id="open-files" class="tool" data-icon="folder" aria-pressed="false" title="Files"><span>Files</span></button>
+        <span class="vr wide-only" id="vr-1"></span>
+        <span id="monitors" class="monitors" role="group" aria-label="Screen" hidden></span>
+        <details class="menu" id="view-menu">
+          <summary class="tool" data-icon="display" title="View"><span>View</span></summary>
+          <div class="pop">
+            <div class="items host-only" role="group" aria-label="Size">
+              <p class="group">Size</p>
+              <button type="button" class="mi pick" id="size-fit" aria-pressed="true">Fit to window</button>
+              <button type="button" class="mi pick" id="size-original" aria-pressed="false">Original size</button>
+              <hr />
+            </div>
+            <div class="items" id="quality" role="group" aria-label="Picture quality">
+              <p class="group">Picture</p>
+              <button type="button" class="mi pick" data-quality="0" aria-pressed="false">Fast</button>
+              <button type="button" class="mi pick" data-quality="1" aria-pressed="true">Balanced</button>
+              <button type="button" class="mi pick" data-quality="2" aria-pressed="false">Sharp</button>
+            </div>
+            <div class="items host-only">
+              <hr />
+              <button type="button" class="mi" id="fullscreen" data-icon="expand">Full screen</button>
+              <button type="button" class="mi" id="shot" data-icon="camera">Save a screenshot</button>
+            </div>
+          </div>
+        </details>
+        <details class="menu" id="keys-menu">
+          <summary class="tool" data-icon="keys" title="Send keys"><span>Keys</span></summary>
+          <div class="pop">
+            <div id="keys" class="items" role="group" aria-label="Send keys">
+              <button type="button" class="mi" data-keys="MetaLeft">Windows / Command key</button>
+              <button type="button" class="mi" data-keys="AltLeft Tab">Alt + Tab</button>
+              <button type="button" class="mi" data-keys="MetaLeft Tab">Command + Tab</button>
+              <button type="button" class="mi" data-keys="ControlLeft ShiftLeft Escape">Ctrl + Shift + Esc</button>
+              <button type="button" class="mi" data-keys="Escape">Escape</button>
+            </div>
+          </div>
+        </details>
+        <details class="menu wide-only" id="clip-menu">
+          <summary class="tool" data-icon="clip" title="Clipboard"><span>Clipboard</span></summary>
+          <div class="pop">
+            <div class="items" id="clip-items">
+              <label id="sync-row" class="mi"><span id="sync-text" class="grow">Sync clipboard</span><input type="checkbox" id="clip-sync" role="switch" /></label>
+              <button type="button" class="mi" id="clip-send" data-icon="clip">Send my clipboard</button>
+              <button type="button" class="mi" id="clip-get" data-icon="down">Get their clipboard</button>
+            </div>
+          </div>
+        </details>
+        <details class="menu wide-only" id="actions-menu">
+          <summary class="tool" data-icon="bolt" title="Actions"><span>Actions</span></summary>
+          <div class="pop">
+            <div class="items" id="action-items">
+              <button type="button" class="mi" id="lock" data-icon="lock">Lock their computer</button>
+              <button type="button" class="mi" id="restart" data-icon="bolt">Restart their computer…</button>
+            </div>
+          </div>
+        </details>
+        <span class="vr wide-only" id="vr-2"></span>
+        <span id="record-home" class="slot wide-only"><button type="button" id="record" class="tool host-only" data-icon="rec" title="Record this session"><span id="record-text">Record</span></button></span>
+        <span id="chat-slot" class="slot wide-only"><button type="button" id="open-chat" class="tool" data-icon="chat" title="Chat"><span>Chat</span></button></span>
+        <button type="button" id="keyboard" class="tool phone-only" data-icon="keyboard" title="Type"><span>Keyboard</span></button>
+        <details class="menu compact-only" id="more-menu">
+          <summary class="tool" data-icon="more" title="More actions"><span>More</span></summary>
+          <div class="pop"><div id="more-items" class="items"></div></div>
+        </details>
+      </div>
+      <button type="button" id="disconnect" aria-label="Disconnect" title="Disconnect"><span data-icon="x" class="compact-only"></span><span class="wide-only">Disconnect</span></button>
+      <input id="typing" class="typing phone-only" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type on their computer" />
+
+      <div class="stage" id="stage">
+        <div class="surface">
+          <p id="toast" class="toast" role="status" hidden></p>
+          <div id="view-box" class="view">
+            <canvas id="screen" tabindex="0" aria-label="Remote screen"></canvas>
+          </div>
+          <p class="pinch-hint">Pinch to zoom, or turn the phone</p>
+          <p class="stamp"><span>Encrypted, direct</span><span id="fps"></span><span id="session-time">00:00</span></p>
+
+          <div id="clip-offer" class="offer card" hidden>
+            <span>Their clipboard arrived.</span>
+            <button type="button" id="clip-copy" class="btn primary">Copy</button>
+            <button type="button" id="clip-dismiss" class="btn quiet">Dismiss</button>
+          </div>
+
+          <div id="reconnect" class="reconnect card" hidden>
+            <p role="status"><strong>Reconnecting…</strong></p>
+            <p id="reconnect-text" class="small muted" role="status"></p>
+            <code id="reconnect-code" class="code" hidden></code>
+            <button type="button" id="reconnect-cancel" class="btn">Cancel</button>
+          </div>
+
+          <section id="files" class="files" aria-labelledby="files-title" data-side="remote" hidden>
+            <header class="files-head">
+              <button type="button" id="close-files" class="btn quiet icon-only" data-icon="back" aria-label="Back to screen" title="Back to screen"></button>
+              <h2 id="files-title">Files</h2>
+            </header>
+            <div class="segments compact-only" role="group" aria-label="Which computer">
+              <button type="button" class="btn" data-side="local" aria-pressed="false">This computer</button>
+              <button type="button" class="btn" data-side="remote" aria-pressed="true">Their computer</button>
+            </div>
+            <div class="panes">
+              <div class="pane" id="pane-local">
+                <div class="pane-head">
+                  <h3>This computer</h3>
+                  <button type="button" class="btn quiet icon-only new-folder" data-icon="folder-plus" aria-label="New folder on this computer" title="New folder"></button>
+                  <button type="button" class="btn send" data-icon="arrow" disabled><span>Send</span></button>
+                </div>
+                <div class="path-row"><button type="button" class="btn quiet icon-only up" data-icon="up" aria-label="Up one folder" title="Up one folder"></button><code class="path"></code></div>
+                <div class="thead" aria-hidden="true"><span></span><span>Name</span><span>Modified</span><span>Size</span></div>
+                <ul aria-label="Files on this computer"></ul>
+              </div>
+              <div class="pane" id="pane-remote">
+                <div class="pane-head">
+                  <h3>Their computer</h3>
+                  <button type="button" class="btn quiet icon-only new-folder" data-icon="folder-plus" aria-label="New folder on their computer" title="New folder"></button>
+                  <button type="button" class="btn quiet icon-only rename" data-icon="edit" aria-label="Rename" title="Rename (F2)" disabled></button>
+                  <button type="button" class="btn quiet icon-only delete" data-icon="trash" aria-label="Delete" title="Delete" disabled></button>
+                  <button type="button" class="btn send" data-icon="back" disabled><span>Get</span></button>
+                </div>
+                <div class="path-row"><button type="button" class="btn quiet icon-only up" data-icon="up" aria-label="Up one folder" title="Up one folder"></button><code class="path"></code></div>
+                <div class="thead" aria-hidden="true"><span></span><span>Name</span><span>Modified</span><span>Size</span></div>
+                <ul aria-label="Files on their computer"></ul>
+              </div>
+            </div>
+            <div class="transfers">
+              <div class="row"><h3 class="grow">Transfers</h3><span class="small muted">Existing files are never replaced</span></div>
+              <p id="transfer-text" class="message small" role="status">Select files, then send or get them.</p>
+              <ul id="queue" aria-label="Transfers"></ul>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div id="chat-home">
+      <aside id="chat" aria-labelledby="chat-title" hidden>
+        <header><h2 id="chat-title" class="grow">Chat</h2><button type="button" id="close-chat" class="btn quiet icon-only" data-icon="x" aria-label="Close chat" title="Close chat"></button></header>
+        <div id="chat-tabs" class="segments" role="group" aria-label="Who to chat with" hidden>
+          <button type="button" id="chat-theirs" class="btn" aria-pressed="true">Their computer</button>
+          <button type="button" id="chat-mine" class="btn" aria-pressed="false">Your viewer</button>
+        </div>
+        <ol id="chat-log-theirs" class="chat-log" aria-live="polite" aria-label="Messages with their computer"></ol>
+        <ol id="chat-log-mine" class="chat-log" aria-live="polite" aria-label="Messages with your viewer" hidden></ol>
+        <p id="chat-error" class="message error" role="alert" hidden></p>
+        <form id="chat-form">
+          <input id="chat-text" autocomplete="off" maxlength="2000" placeholder="Message" aria-label="Message" />
+          <button type="submit" class="btn primary icon-only" data-icon="arrow" aria-label="Send" title="Send"></button>
+        </form>
+      </aside>
+    </div>
+
+    <div id="context-menu" class="pop items" role="menu" hidden></div>
+
+    <dialog id="request" aria-labelledby="request-title">
+      <div class="count" aria-hidden="true"><i id="request-bar"></i></div>
+      <div class="dlg-body">
+        <div class="row who">
+          <span class="av" data-icon="screen"></span>
+          <div class="grow">
+            <h2 id="request-title">A computer wants to connect</h2>
+            <p class="small muted" id="request-who"></p>
+          </div>
+          <button type="button" id="request-block" class="btn quiet danger" title="Refuse this computer from now on">Block…</button>
+        </div>
+        <div>
+          <div id="request-code">
+            <label for="request-typed" class="small muted">Type the 6-digit code they read to you</label>
+            <input id="request-typed" class="code" inputmode="numeric" autocomplete="off" maxlength="9" />
+          </div>
+          <p class="small muted center">Only allow someone you know and expected. Never allow a caller who says they are from your bank or a support desk you did not contact.</p>
+          <p id="request-error" class="message error" role="alert"></p>
+        </div>
+        <p id="request-left" class="sr" role="status"></p>
+        <fieldset>
+          <legend class="small muted">They may see your screen, and also</legend>
+          <p id="req-remembered" class="small muted" hidden>Set to what you last allowed this computer.</p>
+          <label class="perm" data-icon="mouse"><span class="grow">Use your mouse and keyboard, lock or restart</span><input type="checkbox" id="req-control" role="switch" /></label>
+          <label class="perm" data-icon="clip"><span class="grow">Copy to and from your clipboard</span><input type="checkbox" id="req-clipboard" role="switch" /></label>
+          <label class="perm" data-icon="folder"><span class="grow">Open, add, rename and delete files</span><input type="checkbox" id="req-files" role="switch" /></label>
+        </fieldset>
+        <label class="check"><input type="checkbox" id="req-trust" /> Add to my trusted computers</label>
+        <div class="row buttons">
+          <button type="button" id="decline" class="btn" autofocus>Decline</button>
+          <button type="button" id="allow" class="btn primary">Allow</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="confirm-back" class="plain" aria-labelledby="confirm-back-title">
+      <h2 id="confirm-back-title">Type the code they read to you</h2>
+      <p class="small muted">Their screen now shows a 6-digit code. Ask them to read it to you, over a call or in person. If they see none, you are not connected to their computer: cancel.</p>
+      <label class="sr" for="confirm-back-code">Code read to you</label>
+      <input id="confirm-back-code" class="code" inputmode="numeric" autocomplete="off" maxlength="9" />
+      <p id="confirm-back-error" class="message error" role="alert"></p>
+      <div class="row end">
+        <button type="button" id="confirm-back-cancel" class="btn">Cancel</button>
+        <button type="button" id="confirm-back-ok" class="btn primary">Confirm</button>
+      </div>
+    </dialog>
+
+    <dialog id="rename" class="plain" aria-labelledby="rename-title">
+      <h2 id="rename-title">Rename computer</h2>
+      <label for="rename-text">Name</label>
+      <input id="rename-text" maxlength="40" autocomplete="off" />
+      <div id="saved-password" class="row between" hidden>
+        <span id="saved-password-text" class="small muted" role="status">A password is saved for this computer.</span>
+        <button type="button" id="forget-password" class="btn">Forget password</button>
+      </div>
+      <div class="row end">
+        <button type="button" id="rename-cancel" class="btn">Cancel</button>
+        <button type="button" id="rename-save" class="btn primary">Save name</button>
+      </div>
+    </dialog>
+
+    <dialog id="name-dialog" class="plain" aria-labelledby="name-title">
+      <h2 id="name-title"></h2>
+      <label for="name-text">Name</label>
+      <input id="name-text" maxlength="200" autocomplete="off" />
+      <div class="row end">
+        <button type="button" id="name-cancel" class="btn">Cancel</button>
+        <button type="button" id="name-ok" class="btn primary">Save</button>
+      </div>
+    </dialog>
+
+    <dialog id="confirm" class="plain" aria-labelledby="confirm-title">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="row end">
+        <button type="button" id="confirm-cancel" class="btn" autofocus>Cancel</button>
+        <button type="button" id="confirm-ok" class="btn danger-fill"></button>
+      </div>
+    </dialog>
+  </body>
+</html>
